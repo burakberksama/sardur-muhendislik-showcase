@@ -19,13 +19,24 @@ class Project extends Model
         'frequency_days',
         'reminder_days_before',
         'reminder_active',
+        'notified_at',
     ];
 
     protected $casts = [
         'work_date' => 'date',
         'next_service_date' => 'date',
         'reminder_active' => 'boolean',
+        'notified_at' => 'datetime',
     ];
+
+    /**
+     * Müşteri portalındaki tüm sorgular bu kapsamdan geçer: kullanıcı yalnızca
+     * kendi oteline ait projeleri görebilir. Oteli olmayan kullanıcıya boş sonuç döner.
+     */
+    public function scopeForUser($query, User $user)
+    {
+        return $query->where('hotel_id', $user->hotel_id)->whereNotNull('hotel_id');
+    }
 
     // İlişkiler
     public function hotel()
@@ -46,6 +57,15 @@ class Project extends Model
     public function afterImages()
     {
         return $this->hasMany(ProjectImage::class)->where('type', 'after')->orderBy('order');
+    }
+
+    // Otelin yetkili kişilerinden geçerli e-posta adresi olanlar
+    public function notificationContacts()
+    {
+        return collect($this->hotel?->contacts ?? [])
+            ->filter(fn($contact) => filter_var($contact['email'] ?? null, FILTER_VALIDATE_EMAIL))
+            ->unique(fn($contact) => strtolower($contact['email']))
+            ->values();
     }
 
     // Scope: Aktif hatırlatıcılar
